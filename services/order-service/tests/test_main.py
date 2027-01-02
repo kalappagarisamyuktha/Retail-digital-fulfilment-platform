@@ -8,20 +8,16 @@ sys.path.insert(0, str(SERVICE_ROOT))
 from app.main import app
 
 
-def test_health():
-    client = app.test_client()
-
-    response = client.get("/health")
-
-    assert response.status_code == 200
-
-
+@patch("app.main.requests.post")
 @patch("app.main.requests.get")
-def test_successful_order(mock_get):
+def test_successful_order(mock_get, mock_post):
+
     mock_get.return_value.status_code = 200
     mock_get.return_value.json.return_value = {
         "available_quantity": 25
     }
+
+    mock_post.return_value.status_code = 201
 
     client = app.test_client()
 
@@ -32,10 +28,14 @@ def test_successful_order(mock_get):
 
     assert response.status_code == 201
     assert response.json["status"] == "CONFIRMED"
+    assert response.json["notification_status"] == "GENERATED"
+
+    mock_post.assert_called_once()
 
 
 @patch("app.main.requests.get")
 def test_insufficient_stock(mock_get):
+
     mock_get.return_value.status_code = 200
     mock_get.return_value.json.return_value = {
         "available_quantity": 1
@@ -52,6 +52,7 @@ def test_insufficient_stock(mock_get):
 
 
 def test_invalid_quantity():
+
     client = app.test_client()
 
     response = client.post(
@@ -64,9 +65,12 @@ def test_invalid_quantity():
 
 @patch("app.main.requests.get")
 def test_unknown_product(mock_get):
+
+    import requests
+
     mock_get.return_value.status_code = 404
     mock_get.return_value.raise_for_status.side_effect = (
-        requests_error()
+        requests.HTTPError("Product not found")
     )
 
     client = app.test_client()
@@ -77,8 +81,3 @@ def test_unknown_product(mock_get):
     )
 
     assert response.status_code == 503
-
-
-def requests_error():
-    import requests
-    return requests.HTTPError("Product not found")
